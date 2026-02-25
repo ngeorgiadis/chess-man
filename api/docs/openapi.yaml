@@ -1,0 +1,358 @@
+openapi: 3.0.3
+info:
+  title: Chess-Man API
+  version: 0.1.0
+  description: API contracts for chess opening training workflows.
+servers:
+  - url: http://localhost:8083
+paths:
+  /api/healthz:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/v1/openings:
+    get:
+      summary: List openings
+      responses:
+        "200":
+          description: Openings list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      result:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Opening"
+  /api/v1/openings/{openingID}/lines:
+    get:
+      summary: List lines for an opening
+      parameters:
+        - name: openingID
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Line list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      result:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Line"
+        "404":
+          description: Opening not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/v1/training/sessions:
+    post:
+      summary: Start a training session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+      responses:
+        "201":
+          description: Created session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      result:
+                        $ref: "#/components/schemas/TrainingSession"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/v1/training/sessions/{sessionID}/attempts:
+    post:
+      summary: Submit a move attempt for a session
+      parameters:
+        - name: sessionID
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAttemptRequest"
+      responses:
+        "201":
+          description: Created attempt
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      result:
+                        $ref: "#/components/schemas/TrainingAttempt"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+        "404":
+          description: Session not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Envelope"
+  /api/v1/progress:
+    get:
+      summary: Get progress dashboard metrics
+      parameters:
+        - name: X-User-ID
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Progress dashboard
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - type: object
+                    properties:
+                      result:
+                        $ref: "#/components/schemas/ProgressDashboard"
+components:
+  schemas:
+    Envelope:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+        result:
+          nullable: true
+        error:
+          $ref: "#/components/schemas/ErrorPayload"
+    ErrorPayload:
+      type: object
+      properties:
+        errorCode:
+          type: string
+        errorMessage:
+          type: string
+    Opening:
+      type: object
+      required: [id, name, ecoCode, side]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ecoCode:
+          type: string
+        side:
+          type: string
+          enum: [white, black]
+        description:
+          type: string
+    Line:
+      type: object
+      required: [id, openingId, name, movesSan]
+      properties:
+        id:
+          type: string
+        openingId:
+          type: string
+        name:
+          type: string
+        movesSan:
+          type: array
+          items:
+            type: string
+        startFen:
+          type: string
+    TrainingSession:
+      type: object
+      required: [id, userId, lineId, mode, startedAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        lineId:
+          type: string
+        mode:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+    TrainingAttempt:
+      type: object
+      required: [id, sessionId, plyIndex, expectedMove, playedMove, isCorrect, createdAt]
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        plyIndex:
+          type: integer
+        expectedMove:
+          type: string
+        playedMove:
+          type: string
+        isCorrect:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    UserProgress:
+      type: object
+      required: [userId, lineId, attempts, correct, accuracy, intervalDays, nextReviewAt]
+      properties:
+        userId:
+          type: string
+        lineId:
+          type: string
+        attempts:
+          type: integer
+        correct:
+          type: integer
+        accuracy:
+          type: number
+          format: double
+        intervalDays:
+          type: integer
+        nextReviewAt:
+          type: string
+          format: date-time
+    ProgressSummary:
+      type: object
+      required: [totalLines, dueLines, attempts, correct, accuracy]
+      properties:
+        totalLines:
+          type: integer
+        dueLines:
+          type: integer
+        attempts:
+          type: integer
+        correct:
+          type: integer
+        accuracy:
+          type: number
+          format: double
+    LineProgressItem:
+      type: object
+      required: [lineId, lineName, openingId, openingName, attempts, correct, accuracy, nextReviewAt, isDue]
+      properties:
+        lineId:
+          type: string
+        lineName:
+          type: string
+        openingId:
+          type: string
+        openingName:
+          type: string
+        attempts:
+          type: integer
+        correct:
+          type: integer
+        accuracy:
+          type: number
+          format: double
+        nextReviewAt:
+          type: string
+          format: date-time
+        isDue:
+          type: boolean
+    RecentAttemptItem:
+      type: object
+      required: [attemptId, sessionId, lineId, lineName, playedMove, expectedMove, isCorrect, createdAt]
+      properties:
+        attemptId:
+          type: string
+        sessionId:
+          type: string
+        lineId:
+          type: string
+        lineName:
+          type: string
+        playedMove:
+          type: string
+        expectedMove:
+          type: string
+        isCorrect:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    ProgressDashboard:
+      type: object
+      required: [summary, lines, dueLines, weakestLines, recentAttempts]
+      properties:
+        summary:
+          $ref: "#/components/schemas/ProgressSummary"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineProgressItem"
+        dueLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineProgressItem"
+        weakestLines:
+          type: array
+          items:
+            $ref: "#/components/schemas/LineProgressItem"
+        recentAttempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecentAttemptItem"
+    CreateSessionRequest:
+      type: object
+      required: [lineId]
+      properties:
+        lineId:
+          type: string
+        mode:
+          type: string
+          example: guided
+    CreateAttemptRequest:
+      type: object
+      required: [plyIndex, playedMoveSan]
+      properties:
+        plyIndex:
+          type: integer
+          minimum: 0
+        playedMoveSan:
+          type: string

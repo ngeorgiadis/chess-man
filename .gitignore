@@ -1,0 +1,51 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*.tmp
+*.bak
+
+# Environment / local config
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Node / frontend outputs
+node_modules/
+web/node_modules/
+web/dist/
+web/dist-ssr/
+web/test-results/
+web/playwright-report/
+web/.vite/
+web/coverage/
+web/auto-imports.d.ts
+web/components.d.ts
+
+# Go build/test artifacts
+*.exe
+*.out
+*.test
+*.prof
+*.coverprofile
+*.pprof
+bin/
+tmp/
+api/cmd/api/__debug_bin.exe
+
+# Runtime data
+api/cmd/api/data/*.json
+
