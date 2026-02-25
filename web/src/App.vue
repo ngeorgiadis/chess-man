@@ -31,10 +31,12 @@ const isLoadingProgress = ref(false)
 const errorMessage = ref('')
 const moveInput = ref('')
 const activeMobileView = ref<'board' | 'setup' | 'progress'>('board')
+const isFocusedTrainingView = ref(false)
 const trainingSession = ref<TrainingSession | null>(null)
 const latestAttempt = ref<TrainingAttempt | null>(null)
 const currentPly = ref(0)
 const progress = ref<ProgressDashboard | null>(null)
+const boardRenderKey = ref(0)
 
 const selectedOpening = computed(() =>
   openings.value.find((opening) => opening.id === selectedOpeningID.value),
@@ -42,6 +44,8 @@ const selectedOpening = computed(() =>
 const selectedLine = computed(() => lines.value.find((line) => line.id === selectedLineID.value) ?? null)
 const totalPlies = computed(() => selectedLine.value?.movesSan.length ?? 0)
 const isTrainingComplete = computed(() => totalPlies.value > 0 && currentPly.value >= totalPlies.value)
+const hasActiveTrainingSession = computed(() => Boolean(trainingSession.value) && !isTrainingComplete.value)
+const isTrainingMode = computed(() => hasActiveTrainingSession.value && isFocusedTrainingView.value)
 const expectedCurrentMove = computed(() => {
   if (!selectedLine.value || isTrainingComplete.value) {
     return ''
@@ -90,7 +94,6 @@ const practiceChess = computed(() => buildPracticePosition(selectedLine.value, c
 const boardFen = computed(() => practiceChess.value.fen())
 const canMoveOnBoard = computed(() =>
   Boolean(trainingSession.value)
-  && !isSubmittingAttempt.value
   && !isTrainingComplete.value
   && practiceChess.value.turn() === userTurnColor.value,
 )
@@ -152,6 +155,9 @@ async function selectOpening(openingID: string) {
     lines.value = await listLinesByOpening(openingID)
     selectedLineID.value = lines.value[0]?.id ?? ''
     resetTraining()
+    if (selectedLineID.value) {
+      await startTrainingSession()
+    }
   } catch (error) {
     lines.value = []
     errorMessage.value = toErrorMessage(error)
@@ -176,6 +182,8 @@ async function startTrainingSession() {
     currentPly.value = 0
     moveInput.value = ''
     autoAdvanceLineResponses()
+    boardRenderKey.value += 1
+    isFocusedTrainingView.value = true
   } catch (error) {
     errorMessage.value = toErrorMessage(error)
   } finally {
@@ -192,6 +200,7 @@ async function submitMove(overrideMove?: string) {
 
   isSubmittingAttempt.value = true
   errorMessage.value = ''
+  let shouldRefreshProgress = false
   try {
     const attempt = await createTrainingAttempt(session.id, {
       plyIndex: currentPly.value,
@@ -204,22 +213,28 @@ async function submitMove(overrideMove?: string) {
       autoAdvanceLineResponses()
     } else {
       moveInput.value = playedMove
+      boardRenderKey.value += 1
     }
-    await refreshProgress()
+    shouldRefreshProgress = true
   } catch (error) {
     errorMessage.value = toErrorMessage(error)
   } finally {
     isSubmittingAttempt.value = false
   }
+
+  if (shouldRefreshProgress) {
+    void refreshProgress()
+  }
 }
 
 async function onBoardMove(from: string, to: string) {
-  if (!canMoveOnBoard.value) {
+  if (!canMoveOnBoard.value || isSubmittingAttempt.value) {
     return
   }
 
-  const chess = practiceChess.value
-  const move = chess.move({ from, to, promotion: 'q' } as any)
+  // Never mutate the cached computed board state; validate on a clone.
+  const preview = new Chess(practiceChess.value.fen())
+  const move = preview.move({ from, to, promotion: 'q' } as any)
   if (!move) {
     return
   }
@@ -244,15 +259,18 @@ function resetTraining() {
   latestAttempt.value = null
   currentPly.value = 0
   moveInput.value = ''
+  isFocusedTrainingView.value = false
+  boardRenderKey.value += 1
 }
 
-function selectLine(lineID: string) {
+async function selectLine(lineID: string) {
   if (selectedLineID.value === lineID) {
     return
   }
   selectedLineID.value = lineID
   activeMobileView.value = 'board'
   resetTraining()
+  await startTrainingSession()
 }
 
 async function trainDueLine() {
@@ -263,8 +281,7 @@ async function trainDueLine() {
   if (due.openingId !== selectedOpeningID.value) {
     await selectOpening(due.openingId)
   }
-  selectLine(due.lineId)
-  await startTrainingSession()
+  await selectLine(due.lineId)
 }
 
 function buildPracticePosition(line: Line | null, ply: number): Chess {
@@ -314,7 +331,20 @@ function retryAttempt() {
     return
   }
   latestAttempt.value = null
+  errorMessage.value = ''
   moveInput.value = ''
+  boardRenderKey.value += 1
+}
+
+function exitTrainingView() {
+  isFocusedTrainingView.value = false
+}
+
+function resumeTrainingView() {
+  if (!hasActiveTrainingSession.value) {
+    return
+  }
+  isFocusedTrainingView.value = true
 }
 
 onMounted(() => {
@@ -325,9 +355,10 @@ onMounted(() => {
 <template>
   <UApp>
     <div class="min-h-screen bg-default">
-      <UContainer class="py-8 lg:py-12">
+      <UContainer :class="isTrainingMode ? 'max-w-none py-1 lg:py-2' : 'py-8 lg:py-12'">
         <UPage>
           <UPageHeader
+            v-if="!isTrainingMode"
             headline="Chess-Man"
             title="Opening Trainer Workspace"
             description="Study lines and drill SAN recall with immediate feedback."
@@ -342,6 +373,49 @@ onMounted(() => {
           <UPageBody>
             <UAlert v-if="errorMessage" color="error" variant="soft" icon="i-lucide-triangle-alert" :title="errorMessage" />
 
+            <div v-if="isTrainingMode" class="mx-auto w-full">
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="truncate text-xs font-semibold text-highlighted sm:text-sm">
+                    {{ selectedOpening?.name || 'Opening' }} - {{ selectedLine?.name || 'Line' }}
+                  </p>
+                  <p class="text-[11px] text-muted">Focused training mode</p>
+                </div>
+                <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-panel-right-close" @click="exitTrainingView">
+                  Exit Training
+                </UButton>
+              </div>
+              <TrainingLoopCard
+                :selected-line="selectedLine"
+                :setup-step="setupStep"
+                :full-width-mode="isTrainingMode"
+                :setup-message="setupMessage"
+                :current-ply="currentPly"
+                :total-plies="totalPlies"
+                :is-starting-session="isStartingSession"
+                :training-session="trainingSession"
+                :board-render-key="boardRenderKey"
+                :board-fen="boardFen"
+                :board-orientation="boardOrientation"
+                :board-turn-color="boardTurnColor"
+                :board-user-color="boardUserColor"
+                :can-move-on-board="canMoveOnBoard"
+                :legal-moves-by-from="legalMovesByFrom"
+                :last-move="boardLastMove"
+                :is-training-complete="isTrainingComplete"
+                :move-input="moveInput"
+                :is-submitting-attempt="isSubmittingAttempt"
+                :expected-current-move="expectedCurrentMove"
+                :latest-attempt="latestAttempt"
+                @start-session="void startTrainingSession()"
+                @board-move="(from, to) => void onBoardMove(from, to)"
+                @submit-move="void submitMove()"
+                @retry-attempt="retryAttempt"
+                @update:move-input="moveInput = $event"
+              />
+            </div>
+
+            <template v-else>
             <div class="mb-4 lg:hidden">
               <UButtonGroup class="w-full">
                 <UButton
@@ -380,11 +454,13 @@ onMounted(() => {
                   <TrainingLoopCard
                     :selected-line="selectedLine"
                     :setup-step="setupStep"
+                    :full-width-mode="isTrainingMode"
                     :setup-message="setupMessage"
                     :current-ply="currentPly"
                     :total-plies="totalPlies"
                     :is-starting-session="isStartingSession"
                     :training-session="trainingSession"
+                    :board-render-key="boardRenderKey"
                     :board-fen="boardFen"
                     :board-orientation="boardOrientation"
                     :board-turn-color="boardTurnColor"
@@ -452,6 +528,17 @@ onMounted(() => {
                         {{ trainingSession ? 'In Progress' : 'Pending' }}
                       </UBadge>
                     </div>
+                    <div v-if="hasActiveTrainingSession" class="pt-1">
+                      <UButton
+                        block
+                        color="primary"
+                        variant="soft"
+                        icon="i-lucide-expand"
+                        @click="resumeTrainingView"
+                      >
+                        Resume Training
+                      </UButton>
+                    </div>
                     <p class="text-xs text-muted">{{ setupMessage }}</p>
                   </div>
                 </UPageCard>
@@ -464,10 +551,11 @@ onMounted(() => {
                   :is-loading-openings="isLoadingOpenings"
                   :is-loading-lines="isLoadingLines"
                   @select-opening="void selectOpening($event)"
-                  @select-line="selectLine"
+                  @select-line="void selectLine($event)"
                 />
               </aside>
             </UPageGrid>
+            </template>
           </UPageBody>
         </UPage>
       </UContainer>

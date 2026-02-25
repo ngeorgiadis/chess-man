@@ -9,16 +9,14 @@ async function getProgressAttempts(request: { get: (url: string) => Promise<{ js
 test('board is visible immediately and setup tree is present', async ({ page }) => {
   await page.goto('/')
 
-  await expect(page.getByText('Opening Trainer Workspace')).toBeVisible()
   await expect(page.getByTestId('practice-board')).toBeVisible()
-  await expect(page.getByText('Opening Tree')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Exit Training' })).toBeVisible()
   await expect(page.getByText(/Selected line:/)).toBeVisible()
 })
 
 test('user can complete setup, start session, and submit a move', async ({ page }) => {
   await page.goto('/')
 
-  await page.getByRole('button', { name: 'Start Session' }).click()
   await expect(page.locator('span', { hasText: /^Session / })).toBeVisible()
 
   const hint = page.locator('p', { hasText: 'Current ply index:' })
@@ -37,6 +35,7 @@ test('mobile switch defaults to board and can navigate setup/progress', async ({
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
 
+  await page.getByRole('button', { name: 'Exit Training' }).click()
   await expect(page.getByTestId('board-panel')).toBeVisible()
   await expect(page.getByTestId('setup-panel')).toBeHidden()
 
@@ -67,6 +66,7 @@ test('progress attempts increase after recording a training attempt', async ({ p
   expect(attemptsAfter).toBeGreaterThanOrEqual(attemptsBefore + 1)
 
   await page.goto('/')
+  await page.getByRole('button', { name: 'Exit Training' }).click()
   await page.getByTestId('progress-toggle').click()
   await page.getByRole('button', { name: 'Refresh Metrics' }).click()
   await expect(page.getByText('Recent Attempts')).toBeVisible()

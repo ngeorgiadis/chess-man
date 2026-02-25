@@ -31,7 +31,7 @@ const boardConfig = computed<Config>(() => ({
   orientation: props.orientation,
   turnColor: props.turnColor,
   lastMove: props.lastMove ? [props.lastMove[0] as Key, props.lastMove[1] as Key] : undefined,
-  viewOnly: !props.canInteract,
+  viewOnly: false,
   disableContextMenu: true,
   animation: {
     enabled: true,
@@ -39,7 +39,7 @@ const boardConfig = computed<Config>(() => ({
   },
   movable: {
     free: false,
-    color: props.canInteract ? props.userColor : undefined,
+    color: props.userColor,
     dests: toDests(props.legalMovesByFrom),
     showDests: true,
     events: {
